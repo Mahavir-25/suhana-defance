@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Suhana Defence — Fully 3D Animated Drone Homepage</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Tailwind via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: { DEFAULT: '#05070A', deep: '#0A0E14' },
+            accent: { green: '#00FF9C', cyan: '#00D9FF', amber: '#FFB020' },
+            ui: { grey: '#8A94A6' }
+          },
+          fontFamily: {
+            hud: ['Orbitron', 'Rajdhani', 'sans-serif'],
+            body: ['Inter', 'IBM Plex Sans', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700&family=Rajdhani:wght@400;600;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+
+  <!-- IMPORT MAP — required so 'three' bare specifiers inside addon files resolve in-browser -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #05070A;
+      color: #fff;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: auto;
+    }
+    .hud-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .scroll-section {
+      position: relative;
+      z-index: 20;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      text-align: center;
+      padding: 2rem;
+    }
+    .glass-panel {
+      background: rgba(10, 20, 25, 0.4);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(0, 255, 156, 0.4);
+      border-radius: 0.5rem;
+    }
+    .hud-text {
+      font-family: 'Orbitron', 'Rajdhani', sans-serif;
+      letter-spacing: 0.15em;
+    }
+    .loading-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: #05070A;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Orbitron', sans-serif;
+      color: #00FF9C;
+    }
+    .progress-bar {
+      width: 256px;
+      height: 4px;
+      background: rgba(138, 148, 166, 0.2);
+      border-radius: 2px;
+      overflow: hidden;
+      margin-top: 0.5rem;
+    }
+    .progress-fill {
+      height: 100%;
+      background: #00FF9C;
+      box-shadow: 0 0 10px #00FF9C;
+      width: 0%;
+      transition: width 0.15s linear;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Loading Screen -->
+  <div id="loading" class="loading-screen">
+    <div class="text-xs tracking-[0.2em] mb-2">BOOTING SYSTEM…</div>
+    <div class="progress-bar">
+      <div id="progress-fill" class="progress-fill"></div>
+    </div>
+    <div id="progress-text" class="mt-2 text-xs text-ui-grey/80">0%</div>
+  </div>
+
+  <!-- 3D Canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- HUD Overlay -->
+  <div class="hud-overlay">
+    <!-- Corner brackets -->
+    <div class="absolute top-6 left-6 w-16 h-16 border-l-2 border-t-2 border-accent-green/60"></div>
+    <div class="absolute top-6 right-6 w-16 h-16 border-r-2 border-t-2 border-accent-green/60"></div>
+    <div class="absolute bottom-6 left-6 w-16 h-16 border-l-2 border-b-2 border-accent-green/60"></div>
+    <div class="absolute bottom-6 right-6 w-16 h-16 border-r-2 border-b-2 border-accent-green/60"></div>
+
+    <!-- Center reticle -->
+    <div class="absolute inset-0 flex items-center justify-center">
+      <div class="w-24 h-24 border border-accent-green/30 rounded-full"></div>
+      <div class="absolute w-1 h-6 bg-accent-green/60"></div>
+      <div class="absolute w-6 h-1 bg-accent-green/60"></div>
+    </div>
+
+    <!-- Telemetry -->
+    <div class="absolute top-6 left-1/2 -translate-x-1/2 glass-panel px-4 py-2 text-xs tracking-widest hud-text">
+      <div>ALT: <span class="text-white">124M</span></div>
+      <div>SPD: <span class="text-white">42M/S</span></div>
+      <div>BAT: <span class="text-accent-amber">87%</span></div>
+    </div>
+
+    <!-- System status ticker -->
+    <div class="absolute bottom-6 left-1/2 -translate-x-1/2 glass-panel px-4 py-1 text-[10px] tracking-[0.15em] text-ui-grey hud-text">
+      SYSTEM ONLINE • NAV: 34.0522° N, 118.2437° W • LINK: SECURE
+    </div>
+
+    <!-- Nav bar -->
+    <nav class="fixed top-0 inset-x-0 z-20 flex items-center justify-between px-6 py-3 bg-bg/30 backdrop-blur-md border-b border-ui-grey/10">
+      <div class="text-accent-green hud-text text-lg tracking-[0.2em]">SUHANA DEFENCE</div>
+      <div class="hidden md:flex gap-6 text-xs text-ui-grey hud-text tracking-widest">
+        <a href="#hero" class="hover:text-accent-green">HOME</a>
+        <a href="#section-tech" class="hover:text-accent-green">TECHNOLOGY</a>
+        <a href="#section-specs" class="hover:text-accent-green">SPECS</a>
+        <a href="#section-missions" class="hover:text-accent-green">MISSIONS</a>
+        <a href="#section-contact" class="hover:text-accent-green">CONTACT</a>
+      </div>
+      <div class="w-32 h-1 bg-ui-grey/20 rounded">
+        <div id="scroll-progress" class="h-full bg-accent-cyan" style="width:0%"></div>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Scroll Sections -->
+  <main>
+    <section id="hero" class="scroll-section">
+      <h1 class="text-3xl md:text-6xl font-hud text-white tracking-[0.2em]">
+        PRECISION. AUTONOMY. DEFENSE.
+      </h1>
+      <p class="mt-4 text-ui-grey max-w-xl">
+        Next-generation autonomous defense drones for high-risk environments.
+      </p>
+    </section>
+
+    <section id="section-design" class="scroll-section">
+      <h2 class="text-3xl md:text-5xl font-hud text-white tracking-[0.15em]">
+        AERODYNAMIC PRECISION
+      </h2>
+      <p class="mt-4 text-ui-grey max-w-xl">
+        Advanced composite airframe with optimized thrust-to-weight ratio.
+      </p>
+    </section>
+
+    <section id="section-tech" class="scroll-section">
+      <h2 class="text-3xl md:text-5xl font-hud text-white tracking-[0.15em]">
+        SENSOR SUPERIORITY
+      </h2>
+      <p class="mt-4 text-ui-grey max-w-xl">
+        Multi-spectral imaging, AI-driven targeting, all-weather operations.
+      </p>
+    </section>
+
+    <section id="section-specs" class="scroll-section">
+      <h2 class="text-3xl md:text-5xl font-hud text-white tracking-[0.15em]">
+        OPERATIONAL SPECS
+      </h2>
+      <div id="specs-grid" class="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4 text-accent-green hud-text text-xs tracking-widest">
+        <!-- Filled via JS -->
+      </div>
+    </section>
+
+    <section id="section-missions" class="scroll-section">
+      <h2 class="text-3xl md:text-5xl font-hud text-white tracking-[0.15em]">
+        MISSION PROFILES
+      </h2>
+      <p class="mt-4 text-ui-grey max-w-xl">
+        Border surveillance, reconnaissance, search & rescue with autonomous formation flight.
+      </p>
+    </section>
+
+    <section id="section-contact" class="scroll-section">
+      <div class="glass-panel max-w-xl w-full p-6 text-ui-grey">
+        <h3 class="text-accent-green hud-text text-lg tracking-[0.15em] mb-4">MISSION READY</h3>
+        <form class="space-y-4">
+          <input class="w-full bg-bg/60 border border-ui-grey/30 rounded px-3 py-2 text-white focus:border-accent-green outline-none" placeholder="UNIT / ORGANIZATION" />
+          <input class="w-full bg-bg/60 border border-ui-grey/30 rounded px-3 py-2 text-white focus:border-accent-green outline-none" placeholder="EMAIL" />
+          <textarea class="w-full bg-bg/60 border border-ui-grey/30 rounded px-3 py-2 text-white focus:border-accent-green outline-none h-28" placeholder="MISSION PARAMETERS"></textarea>
+          <button type="button" class="w-full bg-accent-green/10 border border-accent-green text-accent-green hud-text tracking-widest py-2 rounded hover:bg-accent-green/20 transition">
+            INITIATE CONTACT
+          </button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="relative z-20 border-t border-ui-grey/10 bg-bg-deep py-6 text-center text-xs text-ui-grey">
+    <div class="hud-text tracking-widest">© 2025 SUHANA DEFENCE • ALL SYSTEMS NOMINAL</div>
+  </footer>
+
+  <!-- Three.js + GSAP (all module imports resolved via the import map above) -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+    import gsap from 'https://esm.sh/gsap@3.12.5';
+    import { ScrollTrigger } from 'https://esm.sh/gsap@3.12.5/ScrollTrigger';
+    gsap.registerPlugin(ScrollTrigger);
+
+    // ---------- Basic scene setup ----------
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#05070A');
+    scene.fog = new THREE.FogExp2('#05070A', 0.045);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 6, 12);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enablePan = false;
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.maxPolarAngle = Math.PI / 1.8;
+    controls.minDistance = 3;
+    controls.maxDistance = 15;
+
+    // ---------- Lights ----------
+    scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+    dirLight.position.set(5, 8, 5);
+    scene.add(dirLight);
+    const rimLight = new THREE.DirectionalLight(0x00ff9c, 0.8);
+    rimLight.position.set(-5, 2, -5);
+    scene.add(rimLight);
+
+    // ---------- Ground grid + radar sweep ----------
+    const grid = new THREE.GridHelper(30, 30, 0x00ff9c, 0x113322);
+    grid.position.y = -1.5;
+    scene.add(grid);
+
+    const radarGeom = new THREE.CylinderGeometry(4, 4, 0.02, 64, 1, true);
+    const radarMat = new THREE.MeshBasicMaterial({
+      color: 0x00ff9c,
+      transparent: true,
+      opacity: 0.08,
+      side: THREE.DoubleSide
+    });
+    const radar = new THREE.Mesh(radarGeom, radarMat);
+    radar.rotation.x = Math.PI / 2;
+    radar.position.y = -1.2;
+    scene.add(radar);
+
+    // ---------- Particles ----------
+    const particleCount = 1200;
+    const positions = new Float32Array(particleCount * 3);
+    for (let i = 0; i < particleCount; i++) {
+      positions[i * 3 + 0] = (Math.random() - 0.5) * 20;
+      positions[i * 3 + 1] = (Math.random() - 0.5) * 20;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 20;
+    }
+    const particlesGeom = new THREE.BufferGeometry();
+    particlesGeom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const particlesMat = new THREE.PointsMaterial({
+      color: 0x00ff9c,
+      size: 0.04,
+      transparent: true,
+      opacity: 0.7
+    });
+    const particles = new THREE.Points(particlesGeom, particlesMat);
+    scene.add(particles);
+
+    // ---------- Post-processing (bloom only — chromatic aberration removed, it needs an extra shader file) ----------
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.7, 0.5, 0.0
+    );
+    composer.addPass(bloomPass);
+
+    // ---------- PROCEDURAL DRONE (no external .glb file needed) ----------
+    function buildDrone() {
+      const drone = new THREE.Group();
+
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1a1f26, metalness: 0.7, roughness: 0.35 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: 0x00ff9c, emissive: 0x00ff9c, emissiveIntensity: 1.2, metalness: 0.2, roughness: 0.3 });
+      const armMat = new THREE.MeshStandardMaterial({ color: 0x2a323c, metalness: 0.6, roughness: 0.4 });
+      const propMat = new THREE.MeshStandardMaterial({ color: 0x0d1013, metalness: 0.4, roughness: 0.6, transparent: true, opacity: 0.85 });
+
+      // Central body
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.28, 1.5), bodyMat);
+      body.position.y = 0;
+      drone.add(body);
+
+      // Glowing sensor/camera pod under nose
+      const pod = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), accentMat);
+      pod.position.set(0, -0.15, 0.85);
+      drone.add(pod);
+
+      // Top glowing status strip
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.2), accentMat);
+      strip.position.set(0, 0.16, 0);
+      drone.add(strip);
+
+      // Arms + rotors, 4x
+      const armPositions = [
+        [ 1.1, 0,  1.1],
+        [-1.1, 0,  1.1],
+        [ 1.1, 0, -1.1],
+        [-1.1, 0, -1.1],
+      ];
+      const rotorGroups = [];
+
+      armPositions.forEach(([x, y, z]) => {
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.5, 8), armMat);
+        arm.rotation.z = Math.PI / 2;
+        arm.position.set(x * 0.5, y, z * 0.5);
+        arm.lookAt(new THREE.Vector3(x, y, z));
+        arm.rotation.x = Math.PI / 2;
+        // simpler: just place a straight strut from center-ish to tip
+        drone.add(arm);
+
+        const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.2, 12), armMat);
+        motor.position.set(x, 0.05, z);
+        drone.add(motor);
+
+        const rotorGroup = new THREE.Group();
+        rotorGroup.position.set(x, 0.18, z);
+        const blade1 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.02, 0.09), propMat);
+        const blade2 = blade1.clone();
+        blade2.rotation.y = Math.PI / 2;
+        rotorGroup.add(blade1, blade2);
+        drone.add(rotorGroup);
+        rotorGroups.push(rotorGroup);
+
+        const tipLight = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), accentMat);
+        tipLight.position.set(x, 0.05, z);
+        drone.add(tipLight);
+      });
+
+      drone.userData.rotors = rotorGroups;
+      return drone;
+    }
+
+    const drone = buildDrone();
+    scene.add(drone);
+
+    // Animate camera in on load (no async asset to wait for anymore)
+    gsap.to(camera.position, {
+      x: 0, y: 1.6, z: 4.2,
+      duration: 2.2,
+      ease: 'power2.inOut'
+    });
+
+    // ---------- Loading screen (simulated boot, since nothing external to fetch) ----------
+    const loadingFill = document.getElementById('progress-fill');
+    const loadingText = document.getElementById('progress-text');
+    const loadingScreen = document.getElementById('loading');
+
+    let bootProgress = 0;
+    const bootInterval = setInterval(() => {
+      bootProgress += Math.random() * 18 + 8;
+      if (bootProgress >= 100) {
+        bootProgress = 100;
+        clearInterval(bootInterval);
+        loadingFill.style.width = '100%';
+        loadingText.textContent = '100%';
+        setTimeout(() => {
+          loadingScreen.style.opacity = 0;
+          loadingScreen.style.transition = 'opacity 0.4s ease';
+          setTimeout(() => loadingScreen.remove(), 400);
+        }, 250);
+      } else {
+        loadingFill.style.width = bootProgress + '%';
+        loadingText.textContent = Math.floor(bootProgress) + '%';
+      }
+    }, 120);
+
+    // ---------- Animate loop ----------
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = clock.getDelta();
+
+      drone.rotation.y += delta * 0.15;
+      drone.position.y = Math.sin(clock.getElapsedTime() * 0.8) * 0.15;
+      drone.userData.rotors.forEach((r) => { r.rotation.y += delta * 25; });
+
+      radar.rotation.y -= delta * 0.8;
+      particles.rotation.y += delta * 0.02;
+
+      controls.update();
+      composer.render();
+    }
+    animate();
+
+    // ---------- Resize ----------
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      composer.setSize(window.innerWidth, window.innerHeight);
+      bloomPass.resolution.set(window.innerWidth, window.innerHeight);
+    });
+
+    // ---------- Scroll-triggered camera & drone animation ----------
+    const sections = [
+      '#section-design',
+      '#section-tech',
+      '#section-specs',
+      '#section-missions',
+      '#section-contact'
+    ];
+
+    const targetsBySection = [
+      { cx: 3.5, cy: 2, cz: 5.5, ry: Math.PI * 0.7 },
+      { cx: 0.6, cy: 1.8, cz: 2.2, ry: Math.PI * 1.4 },
+      { cx: -2.5, cy: 2.2, cz: 4.8, ry: Math.PI * 2.0 },
+      { cx: 0, cy: 6, cz: 10, ry: Math.PI * 2.5 },
+      { cx: 0, cy: 1.6, cz: 4.2, ry: Math.PI * 3.0 }
+    ];
+
+    sections.forEach((sel, idx) => {
+      ScrollTrigger.create({
+        trigger: sel,
+        start: 'top center',
+        end: 'bottom center',
+        scrub: 1,
+        onUpdate: () => {
+          const t = targetsBySection[idx];
+          gsap.to(camera.position, { x: t.cx, y: t.cy, z: t.cz, duration: 1, overwrite: 'auto' });
+          gsap.to(drone.rotation, { y: t.ry, duration: 1, overwrite: 'auto' });
+        }
+      });
+    });
+
+    // Scroll progress bar in nav
+    ScrollTrigger.create({
+      trigger: 'main',
+      start: 'top top',
+      end: 'bottom bottom',
+      scrub: 0,
+      onUpdate: (self) => {
+        document.getElementById('scroll-progress').style.width = (self.progress * 100) + '%';
+      }
+    });
+
+    // ---------- Specs counter animation ----------
+    const stats = [
+      { label: 'RANGE', value: 15, suffix: 'KM' },
+      { label: 'PAYLOAD', value: 4.2, suffix: 'KG' },
+      { label: 'FLIGHT TIME', value: 42, suffix: 'MIN' },
+      { label: 'MAX SPEED', value: 120, suffix: 'KM/H' }
+    ];
+
+    const specsGrid = document.getElementById('specs-grid');
+    specsGrid.innerHTML = stats.map(s => `
+      <div class="glass-panel p-4">
+        <div class="text-ui-grey/70">${s.label}</div>
+        <div class="text-2xl md:text-3xl text-white">
+          <span class="spec-value" data-value="${s.value}">0</span>${s.suffix}
+        </div>
+      </div>
+    `).join('');
+
+    const specEls = document.querySelectorAll('.spec-value');
+    ScrollTrigger.create({
+      trigger: '#section-specs',
+      start: 'top 60%',
+      once: true,
+      onEnter: () => {
+        specEls.forEach((el, i) => {
+          const target = parseFloat(el.dataset.value);
+          const isDecimal = stats[i].label === 'PAYLOAD';
+          const obj = { val: 0 };
+          gsap.to(obj, {
+            val: target,
+            duration: 1.2,
+            ease: 'power2.out',
+            onUpdate: () => { el.innerText = obj.val.toFixed(isDecimal ? 1 : 0); }
+          });
+        });
+      }
+    });
+  </script>
+</body>
+</html>
